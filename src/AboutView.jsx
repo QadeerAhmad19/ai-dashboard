@@ -1,3 +1,11 @@
+// Edit these lines with your own details
+const ME = {
+  name: "Qadeer Ahmed",
+  university: "Arcada University",
+  course: "Visualization of Information",
+  programme: "MIND",
+};
+
 const Section = ({ title, children }) => (
   <section className="rounded-lg border border-slate-200 bg-white">
     <h2 className="border-b border-slate-100 px-5 py-3 text-sm font-semibold">{title}</h2>
@@ -65,6 +73,7 @@ export default function AboutView() {
             guide rather than an exact count.
           </p>
         </Section>
+
       </div>
 
       <aside className="space-y-6">
@@ -76,16 +85,35 @@ export default function AboutView() {
           <p className="text-sm text-slate-500">Both are loaded live, so the dashboard updates when the sources do.</p>
         </Section>
 
+        
+        <Section title="About me and the course">
+          <p>
+            I'm {ME.name}, a student at {ME.university}. This dashboard is my project for the course{" "}
+            {ME.course}, part of {ME.programme}.
+          </p>
+          <p>
+            The course is about turning data into pictures that people can actually read. That means
+            choosing the right chart for the question, being honest about what the data can and cannot
+            say, and designing so that a pattern stands out instead of getting buried in a table.
+          </p>
+          <p>
+            I picked AI as the topic because it is talked about constantly, yet most people have never
+            looked at the numbers behind it. Building this gave me hands-on practice with the whole
+            process: finding public data, checking it for gaps, cleaning it up, and then choosing a
+            visual form for each question.
+          </p>
+          <ul className="list-disc space-y-1.5 pl-5">
+            <li>Matching chart types to questions: lines, bars, maps and scatter plots</li>
+            <li>Working with live data from public APIs</li>
+            <li>Handling missing values and mismatched reporting years</li>
+            <li>Building a responsive interface in React</li>
+          </ul>
+        </Section>
+
         <Section title="How it is built">
           <p className="text-sm leading-6">
             React with Vite, Recharts for the charts, React Leaflet for the map and Tailwind CSS for the
             styling. It runs in the browser and is hosted on Vercel.
-          </p>
-        </Section>
-
-        <Section title="Student">
-          <p className="text-sm leading-6">
-            Qadeer Ahmed
           </p>
         </Section>
       </aside>
