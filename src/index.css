@@ -1,0 +1,7 @@
+@import "tailwindcss";
+@import "leaflet/dist/leaflet.css";
+@theme { --font-sans: "IBM Plex Sans", system-ui, sans-serif; }
+body { background: #f4f6f9; color: #0f1b2d; font-feature-settings: "tnum"; }
+input[type="range"] { accent-color: #0e7c86; }
+:focus-visible { outline: 2px solid #0e7c86; outline-offset: 2px; }
+.leaflet-container { background: #e6ecf2; font-family: inherit; }
