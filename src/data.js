@@ -1,8 +1,8 @@
 // ---- Our World in Data slugs (check these on ourworldindata.org if a panel shows "no data") ----
 export const OWID = {
   publications: "annual-scholarly-publications-on-artificial-intelligence",
-  adoption: "share-companies-using-ai",
-  compute: "artificial-intelligence-training-computation",
+  adoption: "share-companies-using-artificial-intelligence",
+  compute: "computation-used-to-train-notable-artificial-intelligence-systems",
 };
 
 // ---- World Bank ----
@@ -43,12 +43,24 @@ function splitLine(l) {
 
 function parseCsv(text) {
   const lines = text.trim().split(/\r?\n/);
+  const head = splitLine(lines[0]);
+  let dateCol = head.findIndex((h) => /^(day|year|date)$/i.test(h.trim()));
+  if (dateCol < 0) dateCol = 2;
+  // prefer a column whose name mentions compute/FLOP (files with several metrics), else first numeric column
+  const hint = head.findIndex((h, i) => i > dateCol && /comput|flop/i.test(h));
   const out = [];
   for (let i = 1; i < lines.length; i++) {
     const r = splitLine(lines[i]);
-    const year = parseInt(String(r[2]).slice(0, 4), 10); // handles "2017" and "2017-06-12"
-    const value = r[3] === "" || r[3] == null ? null : +r[3];
-    if (!isNaN(year) && value != null && !isNaN(value)) out.push({ entity: r[0], code: r[1], year, value });
+    const year = parseInt(String(r[dateCol]).slice(0, 4), 10); // handles "2017" and "2017-06-12"
+    let value = null;
+    if (hint >= 0) {
+      if (r[hint] !== "" && r[hint] != null && !isNaN(+r[hint])) value = +r[hint];
+    } else {
+      for (let c = dateCol + 1; c < r.length; c++) {
+        if (r[c] !== "" && r[c] != null && !isNaN(+r[c])) { value = +r[c]; break; }
+      }
+    }
+    if (!isNaN(year) && value != null) out.push({ entity: r[0], code: r[1], year, value });
   }
   return out;
 }
@@ -58,21 +70,45 @@ async function fetchText(url, ms) {
   const t = setTimeout(() => ctrl.abort(), ms);
   try {
     const r = await fetch(url, { signal: ctrl.signal });
-    if (!r.ok) throw new Error(String(r.status));
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
     return await r.text();
   } finally { clearTimeout(t); }
 }
 
 const cache = new Map(); // one request per dataset, reused afterwards
-async function load(slug) {
-  let text;
-  try {
-    text = await fetchText(`https://ourworldindata.org/grapher/${slug}.csv?useColumnShortNames=true`, 6000);
-  } catch {
-    text = await fetchText(`/api/owid?slug=${slug}`, 15000); // Vercel proxy fallback
+const csvUrl = (slug) => `https://ourworldindata.org/grapher/${slug}.csv?v=1&csvType=full&useColumnShortNames=true`;
+
+const ALIASES = { "computation-used-to-train-notable-artificial-intelligence-systems": ["notable-ai-models"] };
+
+async function loadOne(slug) {
+  const attempts = [
+    ["direct", () => fetchText(csvUrl(slug), 25000)],
+    ["proxy", () => fetchText(`/api/owid?slug=${slug}`, 15000)], // Vite dev proxy or Vercel function
+  ];
+  const problems = [];
+  for (const [name, get] of attempts) {
+    try {
+      const text = (await get()).replace(/^\uFEFF/, "").trim();
+      if (!/^"?Entity/i.test(text)) throw new Error("response was not CSV");
+      const rows = parseCsv(text);
+      if (!rows.length) throw new Error("CSV had no usable rows");
+      return rows;
+    } catch (e) {
+      problems.push(`${name}: ${e.name === "AbortError" ? "timed out" : e.message}`);
+    }
   }
-  return parseCsv(text);
+  const msg = `${slug} failed (${problems.join("; ")})`;
+  console.error("[OWID]", msg);
+  throw new Error(msg);
 }
+async function load(slug) {
+  const errors = [];
+  for (const s of [slug, ...(ALIASES[slug] || [])]) {
+    try { return await loadOne(s); } catch (e) { errors.push(e.message); }
+  }
+  throw new Error(errors.join(" | "));
+}
+
 export function owid(slug) {
   if (!cache.has(slug)) cache.set(slug, load(slug).catch((e) => { cache.delete(slug); throw e; }));
   return cache.get(slug);

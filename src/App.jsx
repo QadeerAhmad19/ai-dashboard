@@ -57,13 +57,19 @@ export default function App() {
     const fail = (k) => () => setErrs((p) => ({ ...p, [k]: true }));
     fetch(GEO).then((r) => r.json()).then(setGeo).catch(fail("geo"));
     owid(OWID.publications).then(set("pubs")).catch(fail("pubs"));
-    owid(OWID.adoption).then(set("adoption")).catch(fail("adoption"));
-    owid(OWID.compute).then(set("compute")).catch(fail("compute"));
     wbCountries().then((c) => {
       set("countries")(c);
       Object.entries(WB_INDICATORS).forEach(([k, v]) => wbIndicator(v.code, c).then(set(k)).catch(fail(k)));
     }).catch(() => ["gdp", "internet", "rd", "pop"].forEach((k) => fail(k)()));
   }, []);
+
+  useEffect(() => {
+    if (view !== "tech") return;
+    const set = (k) => (v) => setD((p) => ({ ...p, [k]: v }));
+    const fail = (k) => () => setErrs((p) => ({ ...p, [k]: true }));
+    if (!d.adoption && !errs.adoption) owid(OWID.adoption).then(set("adoption")).catch(fail("adoption"));
+    if (!d.compute && !errs.compute) owid(OWID.compute).then(set("compute")).catch(fail("compute"));
+  }, [view]);
 
   const names = d.countries || {};
   const options = Object.entries(names).sort((a, b) => a[1].localeCompare(b[1]));
@@ -98,7 +104,15 @@ export default function App() {
   const last = (k) => trend.filter((t) => t.year <= year && t[k] != null).at(-1)?.[k];
   const aEnt = d.adoption?.some((x) => x.entity === "World") ? "World" : d.adoption?.[0]?.entity;
   const adoption = (d.adoption || []).filter((x) => x.entity === aEnt);
-  const compute = (d.compute || []).map((x) => ({ year: x.year, value: x.value })).sort((a, b) => a.year - b.year);
+  
+  const compute = useMemo(() => {
+    const best = {};
+    (d.compute || []).forEach((x) => {
+      if (x.value > 0 && (!best[x.year] || x.value > best[x.year])) best[x.year] = x.value;
+    });
+    return Object.entries(best).map(([year, value]) => ({ year: +year, value })).sort((a, b) => a.year - b.year);
+  }, [d.compute]);
+
   const rd = (d.rd || []).filter((x) => x.iso3 === country).sort((a, b) => a.year - b.year);
 
   const lineChart = !d.pubs ? <Empty err={errs.pubs} h={300} /> : (
@@ -166,11 +180,12 @@ export default function App() {
   );
   const computeChart = !compute.length ? <Empty err={errs.compute} /> : (
     <ResponsiveContainer width="100%" height={280}>
-      <ScatterChart>
-        <CartesianGrid stroke={C.grid} /><XAxis dataKey="year" type="number" domain={["auto", "auto"]} {...AX} />
-        <YAxis dataKey="value" type="number" scale="log" domain={["auto", "auto"]} tickFormatter={(v) => v.toExponential(0)} width={50} {...AX} />
-        <ZAxis range={[24, 24]} /><Tooltip {...TIP} /><Scatter data={compute} fill={C.ink} fillOpacity={0.55} />
-      </ScatterChart>
+      <LineChart data={compute}>
+        <CartesianGrid vertical={false} stroke={C.grid} /><XAxis dataKey="year" {...AX} />
+        <YAxis scale="log" domain={["auto", "auto"]} tickFormatter={(v) => v.toExponential(0)} width={50} {...AX} />
+        <Tooltip formatter={(v) => v.toExponential(2)} {...TIP} />
+        <Line dataKey="value" name="Largest training run" stroke={C.ink} strokeWidth={2} isAnimationActive={false} />
+      </LineChart>
     </ResponsiveContainer>
   );
   const rdChart = !rd.length ? <Empty err={errs.rd} h={300} /> : (
